@@ -1,0 +1,443 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Monte Carlo generic (egress-only) agent on AWS ECS Fargate. The agent opens
+  outbound connections to Monte Carlo only; nothing connects to it, so this
+  stack creates no load balancer and no inbound rule.
+  See https://docs.getmontecarlo.com/docs/aws-ecs-fargate
+Metadata:
+  License: >
+    Copyright 2026 Monte Carlo Data, Inc.
+
+    The Software contained herein (the “Software”) is the intellectual property of Monte Carlo Data, Inc. (“Licensor”),
+    and Licensor retains all intellectual property rights in the Software, including any and all derivatives, changes and
+    improvements thereto. Only customers who have entered into a commercial agreement with Licensor for use or
+    purchase of the Software (“Licensee”) are licensed or otherwise authorized to use the Software, and any Licensee
+    agrees that it obtains no copyright or other intellectual property rights to the Software, except for the license
+    expressly granted below or in accordance with the terms of their commercial agreement with Licensor (the
+    “Agreement”). Subject to the terms and conditions of the Agreement, Licensor grants Licensee a non-exclusive,
+    non-transferable, non-sublicensable, revocable, limited right and license to use the Software, in each case solely
+    internally within Licensee’s organization for non-commercial purposes and only in connection with the service
+    provided by Licensor pursuant to the Agreement, and in object code form only. Without Licensor’s express prior
+    written consent, Licensee may not, directly or indirectly, (i) distribute the Software, any portion thereof, or any
+    modifications, enhancements, or derivative works of any of the foregoing (collectively, the “Derivatives”) to any
+    third party, (ii) license, market, sell, offer for sale or otherwise attempt to commercialize any Software, Derivatives,
+    or portions thereof, (iii) use the Software, Derivatives, or any portion thereof for the benefit of any third party, (iv)
+    use the Software, Derivatives, or any portion thereof in any manner or with respect to any commercial activity
+    which competes, or is reasonably likely to compete, with any business that Licensor conducts, proposes to conduct
+    or demonstrably anticipates conducting, at any time; or (v) seek any patent or other intellectual property rights or
+    protections over or in connection with any Software of Derivatives.
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label:
+          default: Monte Carlo
+        Parameters:
+          - BackendServiceUrl
+          - AuthMethod
+          - CredentialsSecretArn
+      - Label:
+          default: Networking
+        Parameters:
+          - VpcId
+          - SubnetIds
+          - SecurityGroupIds
+      - Label:
+          default: Sizing
+        Parameters:
+          - DesiredCount
+          - TaskCpu
+          - TaskMemory
+          - OpsRunnerThreadCount
+          - PublisherThreadCount
+      - Label:
+          default: Advanced
+        Parameters:
+          - AdditionalTaskRolePolicyArns
+          - AgentImage
+          - LogRetentionInDays
+          - LogShippingLevel
+
+Parameters:
+  BackendServiceUrl:
+    Type: String
+    Description: >
+      Agent Service endpoint from Account Information > Agent Service in Monte Carlo
+      (e.g. https://artemis.getmontecarlo.com).
+    AllowedPattern: '^https://.+'
+
+  AuthMethod:
+    Type: String
+    Description: The authentication method chosen when the agent was registered.
+    Default: OAUTH
+    AllowedValues: [OAUTH, KEY_TOKEN]
+
+  CredentialsSecretArn:
+    Type: String
+    Description: >
+      ARN of a Secrets Manager secret holding the agent credentials as JSON
+      ({"client_id","client_secret"} for OAUTH, {"mcd_id","mcd_token"} for KEY_TOKEN).
+      Create it before this stack: credentials passed as a parameter would be
+      readable in the stack's parameter list. A secret encrypted with a
+      customer-managed KMS key also needs kms:Decrypt on the task role, granted
+      through AdditionalTaskRolePolicyArns.
+    AllowedPattern: '^arn:aws[a-z-]*:secretsmanager:.+'
+
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: VPC the agent tasks run in.
+
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: >
+      Private subnets for the agent tasks, in at least two availability zones. They
+      need outbound internet access through a NAT gateway, or VPC endpoints for the
+      AWS services the agent uses. The tasks get no public IP.
+
+  SecurityGroupIds:
+    Type: CommaDelimitedList
+    Description: >
+      Security groups for the agent tasks. Leave empty to have this stack create one
+      that allows all outbound traffic and no inbound. Supply your own to restrict
+      egress to the Monte Carlo agent service and your data sources.
+    Default: ''
+
+  DesiredCount:
+    Type: Number
+    Description: Number of agent tasks. Two or more keeps the agent available during a deploy.
+    Default: 2
+    MinValue: 1
+
+  TaskCpu:
+    Type: Number
+    Description: Fargate task CPU units.
+    Default: 1024
+    AllowedValues: [512, 1024, 2048, 4096]
+
+  TaskMemory:
+    Type: Number
+    Description: Fargate task memory (MiB). Must be a valid pairing with TaskCpu.
+    Default: 4096
+    AllowedValues: [1024, 2048, 3072, 4096, 8192, 16384]
+
+  OpsRunnerThreadCount:
+    Type: Number
+    Description: Concurrent operations per task. The agent default of 1 is too low for real workloads.
+    Default: 18
+    MinValue: 1
+
+  PublisherThreadCount:
+    Type: Number
+    Description: Threads publishing operation results back to Monte Carlo.
+    Default: 3
+    MinValue: 1
+
+  AdditionalTaskRolePolicyArns:
+    Type: CommaDelimitedList
+    Description: >
+      Customer-managed IAM policy ARNs to attach to the agent's task role: integration
+      credentials in Secrets Manager, and permissions for the data sources the agent
+      reaches with the role itself. The policies must exist before this stack is created.
+    Default: ''
+
+  AgentImage:
+    Type: String
+    Description: >
+      Agent image. Pin a version (e.g. montecarlodata/agent:0.1.31-generic) to control upgrades.
+    Default: 'montecarlodata/agent:latest-generic'
+
+  LogRetentionInDays:
+    Type: Number
+    Description: Retention for the agent's CloudWatch log group.
+    Default: 14
+    # The values CloudWatch accepts. Any other number is refused when the log
+    # group is created, which is well after this form is filled in.
+    AllowedValues: [1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731,
+                    1096, 1827, 2192, 2557, 2922, 3288, 3653]
+
+  LogShippingLevel:
+    Type: String
+    Description: Minimum level for agent logs shipped to Monte Carlo.
+    Default: INFO
+    AllowedValues: [INFO, WARNING, ERROR, CRITICAL]
+
+Conditions:
+  HasAdditionalTaskRolePolicies: !Not [!Equals [!Join ['', !Ref AdditionalTaskRolePolicyArns], '']]
+  CreateSecurityGroup: !Equals [!Join ['', !Ref SecurityGroupIds], '']
+  IsOAuth: !Equals [!Ref AuthMethod, OAUTH]
+
+Resources:
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: !Ref LogRetentionInDays
+      Tags:
+        - Key: 'mcd:agent:platform'
+          Value: 'generic'
+
+  # Egress only: the agent is never connected to, so there is no ingress rule.
+  # Outbound is left open because the agent reaches data sources on whatever
+  # ports they use — 5439 for Redshift, 1521 for Oracle, 1433 for SQL Server —
+  # which this template cannot know. Supply SecurityGroupIds to restrict it.
+  AgentSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Condition: CreateSecurityGroup
+    Properties:
+      GroupDescription: !Sub 'Outbound-only access for the Monte Carlo agent (${AWS::StackName})'
+      VpcId: !Ref VpcId
+      SecurityGroupEgress:
+        - Description: Monte Carlo, AWS APIs and your data sources
+          IpProtocol: '-1'
+          CidrIp: 0.0.0.0/0
+      # Nothing reaches the agent from outside. The container health check runs
+      # inside the task over loopback, and ECS Exec connects outbound through
+      # SSM, so neither needs an inbound rule.
+      SecurityGroupIngress: []
+      Tags:
+        - Key: 'mcd:agent:platform'
+          Value: 'generic'
+
+  Storage:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - ExpirationInDays: 90
+            Prefix: 'mcd/'
+            Status: Enabled
+          - ExpirationInDays: 2
+            Prefix: 'mcd/responses/'
+            Status: Enabled
+      Tags:
+        - Key: 'mcd:agent:platform'
+          Value: 'generic'
+
+  StorageSSLPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Storage
+      PolicyDocument:
+        Version: 2012-10-17
+        Statement:
+          - Sid: DenyActionsWithoutSSL
+            Effect: Deny
+            Principal:
+              AWS: '*'
+            Action: '*'
+            Resource:
+              - !GetAtt Storage.Arn
+              - !Sub '${Storage.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+
+  # Used by the ECS agent to pull the image and write the log stream, not by
+  # the agent process itself.
+  TaskExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
+      Tags:
+        - Key: 'mcd:agent:platform'
+          Value: 'generic'
+
+  # The agent's own identity: it reads its credentials from Secrets Manager and
+  # uses the storage bucket to exchange operation payloads with Monte Carlo.
+  # Integrations that authenticate with IAM rather than with stored credentials
+  # use this role too; attach their policies with AdditionalTaskRolePolicyArns.
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: mcd-agent-storage-access
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: StorageBucketAccess
+                Effect: Allow
+                Action:
+                  - 's3:PutObject'
+                  - 's3:GetObject'
+                  - 's3:DeleteObject'
+                  - 's3:ListBucket'
+                  - 's3:GetBucketPublicAccessBlock'
+                  - 's3:GetBucketPolicyStatus'
+                  - 's3:GetBucketAcl'
+                Resource:
+                  - !GetAtt Storage.Arn
+                  - !Sub '${Storage.Arn}/*'
+        # ECS Exec is how an operator reaches the health and reachability
+        # endpoints, the way `kubectl exec` does on Kubernetes. Nothing listens
+        # for these from outside the task.
+        - PolicyName: mcd-agent-ecs-exec
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: EcsExecChannels
+                Effect: Allow
+                Action:
+                  - 'ssmmessages:CreateControlChannel'
+                  - 'ssmmessages:CreateDataChannel'
+                  - 'ssmmessages:OpenControlChannel'
+                  - 'ssmmessages:OpenDataChannel'
+                Resource: '*'
+        - PolicyName: mcd-agent-credentials-access
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: ReadAgentCredentials
+                Effect: Allow
+                Action: 'secretsmanager:GetSecretValue'
+                Resource: !Ref CredentialsSecretArn
+      ManagedPolicyArns: !If
+        - HasAdditionalTaskRolePolicies
+        - !Ref AdditionalTaskRolePolicyArns
+        - !Ref 'AWS::NoValue'
+      Tags:
+        - Key: 'mcd:agent:platform'
+          Value: 'generic'
+
+  EcsCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      Tags:
+        - Key: 'mcd:agent:platform'
+          Value: 'generic'
+
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub '${AWS::StackName}-mcd-agent'
+      NetworkMode: awsvpc
+      RequiresCompatibilities: [FARGATE]
+      Cpu: !Ref TaskCpu
+      Memory: !Ref TaskMemory
+      ExecutionRoleArn: !GetAtt TaskExecutionRole.Arn
+      TaskRoleArn: !GetAtt TaskRole.Arn
+      ContainerDefinitions:
+        - Name: mcd-agent
+          Image: !Ref AgentImage
+          Essential: true
+          # No PortMappings: the port serves health and reachability checks
+          # reached from inside the task (ECS exec), never from outside.
+          Environment:
+            - Name: PORT
+              Value: '8080'
+            - Name: BACKEND_SERVICE_URL
+              Value: !Ref BackendServiceUrl
+            - Name: MCD_AGENT_WRAPPER_TYPE
+              Value: CLOUDFORMATION
+            - Name: MCD_AGENT_IMAGE_TAG
+              Value: !Ref AgentImage
+            - Name: MCD_STORAGE
+              Value: S3
+            - Name: MCD_STORAGE_BUCKET_NAME
+              Value: !Ref Storage
+            - Name: MCD_OPS_RUNNER_THREAD_COUNT
+              Value: !Ref OpsRunnerThreadCount
+            - Name: MCD_PUBLISHER_THREAD_COUNT
+              Value: !Ref PublisherThreadCount
+            # The fluentd DaemonSet used on Kubernetes has no ECS equivalent,
+            # so the agent ships its own logs to Monte Carlo. Container stdout
+            # still goes to CloudWatch via awslogs below.
+            - Name: MCD_IN_PROCESS_LOGS_ENABLED
+              Value: 'true'
+            - Name: MCD_IN_PROCESS_LOGS_LEVEL
+              Value: !Ref LogShippingLevel
+            # Read with the task role, so no credential is materialized in the
+            # task definition or in the container environment.
+            - Name: !If [IsOAuth, MCD_AWS_SECRET_ID_OAUTH, MCD_AWS_SECRET_ID_KEY_TOKEN]
+              Value: !Ref CredentialsSecretArn
+            - Name: MCD_AWS_SECRET_REGION
+              Value: !Ref 'AWS::Region'
+          HealthCheck:
+            Command: ['CMD-SHELL', 'curl -fsS http://localhost:8080/api/v1/test/healthcheck || exit 1']
+            Interval: 30
+            Timeout: 5
+            Retries: 3
+            StartPeriod: 60
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref 'AWS::Region'
+              awslogs-stream-prefix: mcd-agent
+      Tags:
+        - Key: 'mcd:agent:platform'
+          Value: 'generic'
+
+  EcsService:
+    Type: AWS::ECS::Service
+    Properties:
+      Cluster: !Ref EcsCluster
+      DesiredCount: !Ref DesiredCount
+      LaunchType: FARGATE
+      TaskDefinition: !Ref TaskDefinition
+      EnableExecuteCommand: true
+      PropagateTags: TASK_DEFINITION
+      DeploymentConfiguration:
+        # Keep the agent serving through a deploy: ECS starts the replacement
+        # tasks before draining the ones they replace, so the number of healthy
+        # tasks never falls below DesiredCount.
+        MinimumHealthyPercent: 100
+        MaximumPercent: 200
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets: !Ref SubnetIds
+          SecurityGroups: !If
+            - CreateSecurityGroup
+            - [!Ref AgentSecurityGroup]
+            - !Ref SecurityGroupIds
+          # Private subnets only: the tasks reach the internet through a NAT
+          # gateway or VPC endpoints, never from a public IP of their own.
+          AssignPublicIp: DISABLED
+      Tags:
+        - Key: 'mcd:agent:platform'
+          Value: 'generic'
+
+Outputs:
+  ClusterName:
+    Description: ECS cluster running the agent
+    Value: !Ref EcsCluster
+  ServiceName:
+    Description: ECS service running the agent
+    Value: !GetAtt EcsService.Name
+  TaskRoleArn:
+    Description: Role to attach data source permissions to
+    Value: !GetAtt TaskRole.Arn
+  TaskRoleName:
+    Description: >
+      Name of the same role, for the Roles property of an AWS::IAM::ManagedPolicy in
+      another stack — the way to grant the agent further permissions without changing
+      this stack.
+    Value: !Ref TaskRole
+    Export:
+      Name: !Sub '${AWS::StackName}:TaskRoleName'
+  StorageBucketName:
+    Description: S3 bucket the agent uses to exchange operation payloads
+    Value: !Ref Storage
+  LogGroupName:
+    Description: CloudWatch log group with the agent's container output
+    Value: !Ref LogGroup
