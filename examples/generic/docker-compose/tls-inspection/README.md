@@ -75,6 +75,11 @@ curl -s -X POST http://localhost:8080/api/v1/test/reachability
 
 A successful response contains `"ok": true`. You should also see the request appear in the mitmproxy web UI.
 
+> **Note:** MinIO no longer publishes public container images, so these examples use the MinIO build from
+> [Chainguard](https://images.chainguard.dev/directory/image/minio/overview). One image serves both the server
+> and the `mc` client that creates the bucket. It runs as a non-root user, so a `minio-data` volume created by
+> an older image needs `chown -R 65532:65532 /data` before it will start.
+
 ## How It Works
 
 [mitmproxy](https://mitmproxy.org/) performs TLS interception by acting as a man-in-the-middle proxy:
