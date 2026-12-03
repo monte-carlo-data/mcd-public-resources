@@ -51,6 +51,7 @@ Metadata:
       - Label:
           default: Advanced
         Parameters:
+          - AdditionalTaskRolePolicyArns
           - AgentImage
           - LogRetentionInDays
           - LogShippingLevel
@@ -75,7 +76,9 @@ Parameters:
       ARN of a Secrets Manager secret holding the agent credentials as JSON
       ({"client_id","client_secret"} for OAUTH, {"mcd_id","mcd_token"} for KEY_TOKEN).
       Create it before this stack: credentials passed as a parameter would be
-      readable in the stack's parameter list.
+      readable in the stack's parameter list. A secret encrypted with a
+      customer-managed KMS key also needs kms:Decrypt on the task role, granted
+      through AdditionalTaskRolePolicyArns.
     AllowedPattern: '^arn:aws[a-z-]*:secretsmanager:.+'
 
   VpcId:
@@ -395,7 +398,9 @@ Resources:
       EnableExecuteCommand: true
       PropagateTags: TASK_DEFINITION
       DeploymentConfiguration:
-        # Replace tasks one at a time so the agent keeps serving during a deploy.
+        # Keep the agent serving through a deploy: ECS starts the replacement
+        # tasks before draining the ones they replace, so the number of healthy
+        # tasks never falls below DesiredCount.
         MinimumHealthyPercent: 100
         MaximumPercent: 200
       NetworkConfiguration:

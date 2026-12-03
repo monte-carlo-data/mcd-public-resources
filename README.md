@@ -38,6 +38,14 @@ Can be used to connect an Agent to a VPC for peering and/or IP whitelisting.
 This [example](templates/cloudformation/aws_agent_with_basic_vpc.yaml) demonstrates how you can deploy an agent with
 this connected VPC in one stack.
 
+#### <ins>Generic agent on AWS ECS Fargate ([source](templates/cloudformation/aws_generic_agent_fargate.yaml))</ins>
+
+This template deploys Monte Carlo's generic (egress-only) agent as an ECS service on Fargate, in your own VPC. The
+agent only connects out to Monte Carlo, so the stack creates no load balancer and no inbound security group rule.
+
+See [here](https://docs.getmontecarlo.com/docs/aws-ecs-fargate) for how to deploy and register it, and
+[here](https://docs.getmontecarlo.com/docs/generic-agent-platforms) for the other platforms the generic agent runs on.
+
 #### <ins>OpenTelemetry Collector ([source](templates/cloudformation/aws_otel_collector_ecs.yaml))</ins>
 
 This template stands up the OpenTelemetry Collector stack to run in AWS ECS, exposing ports for GRPC and HTTP access. It includes the OpenTelemetry configuration to write incoming LLM agent traces, metrics, and logs to an S3 bucket. The stack also includes the creation of an IAM role to provide external read-only access the S3 bucket so the LLM traces can be ingested into your data warehouse.
