@@ -72,6 +72,11 @@ You can also browse the MinIO Console at http://localhost:9001 (log in with your
 
 > **Note:** MinIO with default credentials is suitable for development and testing only. For production deployments, configure MinIO with proper credentials and TLS, or use a cloud-native storage service.
 
+> **Note:** MinIO no longer publishes public container images, so these examples use the MinIO build from
+> [Chainguard](https://images.chainguard.dev/directory/image/minio/overview). One image serves both the server
+> and the `mc` client that creates the bucket. It runs as a non-root user, so a `minio-data` volume created by
+> an older image needs `chown -R 65532:65532 /data` before it will start.
+
 ## Rotating the client secret
 
 Write the new secret into `secrets/oauth.json` and restart the agent:

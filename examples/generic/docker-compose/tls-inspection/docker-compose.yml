@@ -48,7 +48,7 @@ services:
     restart: unless-stopped
 
   create-bucket:
-    image: quay.io/minio/mc:latest
+    image: cgr.dev/chainguard/minio:latest
     depends_on:
       minio:
         condition: service_healthy
@@ -61,7 +61,7 @@ services:
       - mc alias set local http://minio:9000 "$$MC_USER" "$$MC_PASS" && mc mb local/mcd-agent-storage --ignore-existing
 
   minio:
-    image: quay.io/minio/minio:latest
+    image: cgr.dev/chainguard/minio:latest
     command: server /data --console-address ":9001"
     ports:
       - "9000:9000"
