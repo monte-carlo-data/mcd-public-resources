@@ -387,7 +387,8 @@ Resources:
             - Name: MCD_AWS_SECRET_REGION
               Value: !Ref 'AWS::Region'
             # Off by default, and then no variable is added at all: STS stays
-            # at the agent's AWS SDK default (today the global endpoint).
+            # at the AWS SDK default of the agent image (the global endpoint in
+            # current images).
             # Not forced on because an account can deactivate regional STS
             # in a region.
             - !If
