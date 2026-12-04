@@ -55,6 +55,7 @@ Metadata:
           - AgentImage
           - LogRetentionInDays
           - LogShippingLevel
+          - UseRegionalStsEndpoint
 
 Parameters:
   BackendServiceUrl:
@@ -159,10 +160,23 @@ Parameters:
     Default: INFO
     AllowedValues: [INFO, WARNING, ERROR, CRITICAL]
 
+  UseRegionalStsEndpoint:
+    Type: String
+    Description: >
+      Set to true if a connection uses an assumable role and the agent's subnets have
+      no route to the global STS endpoint (sts.amazonaws.com), for example a VPC with
+      no internet access. The agent then calls STS in the stack's region instead,
+      which needs an STS interface VPC endpoint in the VPC (or another route to
+      regional STS) and STS active in that region for your account. Connections that
+      use the task role directly make no STS call and do not need this.
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+
 Conditions:
   HasAdditionalTaskRolePolicies: !Not [!Equals [!Join ['', !Ref AdditionalTaskRolePolicyArns], '']]
   CreateSecurityGroup: !Equals [!Join ['', !Ref SecurityGroupIds], '']
   IsOAuth: !Equals [!Ref AuthMethod, OAUTH]
+  UseRegionalSts: !Equals [!Ref UseRegionalStsEndpoint, 'true']
 
 Resources:
   LogGroup:
@@ -372,6 +386,16 @@ Resources:
               Value: !Ref CredentialsSecretArn
             - Name: MCD_AWS_SECRET_REGION
               Value: !Ref 'AWS::Region'
+            # Off by default, and then no variable is added at all: STS stays
+            # at the AWS SDK default of the agent image (the global endpoint in
+            # current images).
+            # Not forced on because an account can deactivate regional STS
+            # in a region.
+            - !If
+              - UseRegionalSts
+              - Name: AWS_STS_REGIONAL_ENDPOINTS
+                Value: regional
+              - !Ref 'AWS::NoValue'
           HealthCheck:
             Command: ['CMD-SHELL', 'curl -fsS http://localhost:8080/api/v1/test/healthcheck || exit 1']
             Interval: 30
