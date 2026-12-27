@@ -35,13 +35,14 @@ locals {
 # Monte Carlo Agent Module
 module "agent" {
   source  = "monte-carlo-data/mcd-agent/aws"
-  version = "1.0.4"
+  version = "1.0.11"
 
   cloud_account_id  = var.cloud_account_id
   private_subnets   = var.existing_subnet_ids
   image             = var.agent_image_uri
   region            = var.region
   remote_upgradable = var.remote_upgradable
+  external_id       = var.agent_external_id
 }
 
 # OpenTelemetry Collector Module
