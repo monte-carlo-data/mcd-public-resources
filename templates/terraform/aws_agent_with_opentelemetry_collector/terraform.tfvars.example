@@ -1,8 +1,10 @@
 # Example configuration for Monte Carlo Agent with OpenTelemetry Collector
 # Copy this file to terraform.tfvars and update the values as needed
 
-# Required parameters
+# Optional: prefix for resource names
 deployment_name = "mcd-agent-with-otel"
+
+# Required parameters
 existing_vpc_id     = "vpc-12345678"
 existing_subnet_ids = ["subnet-12345678", "subnet-87654321"]
 

@@ -38,10 +38,14 @@ This module creates:
 
 ## Required Variables
 
-- `deployment_name`: Name for the deployment
 - `existing_vpc_id`: VPC ID where resources will be deployed
 - `existing_subnet_ids`: List of private subnet IDs (minimum 2)
 - `cloud_account_id`: Monte Carlo cloud account ID
+
+Optional variables you may want to set:
+
+- `deployment_name`: Name for the deployment, used as a prefix for resource names (default `mcd-agent-with-otel`)
+- `agent_external_id`: Set it when Monte Carlo generated an External ID for this deployment
 
 ## Providers
 
@@ -125,7 +129,7 @@ When `deploy_athena_resources` is set to `true`:
 ## Post-Deployment Configuration
 
 After deployment, update the external access configuration:
-1. Set `opentelemetry_collector_external_id` to a secure random value
+1. Set `opentelemetry_collector_external_id` to the external ID your warehouse uses when it assumes the external access role. The role's trust policy only accepts this value
 2. Set `opentelemetry_collector_external_access_principal` to the appropriate AWS account or federated identity
 3. Run `terraform apply` again to update the external access role
 

@@ -49,7 +49,7 @@ This module creates:
 
 | Name | Version |
 |------|---------|
-| google | >= 5.0, < 7.0 |
+| google | >= 6.0, < 7.0 |
 
 ## Modules
 
@@ -91,11 +91,16 @@ This module creates:
 | agent_invoker_sa | The agent invoker service account email |
 | agent_storage_bucket_name | Name of the GCS bucket used by the Agent for data sampling and troubleshooting |
 | opentelemetry_collector_service_url | Cloud Run service URL for the OpenTelemetry Collector |
+| opentelemetry_collector_service_name | Name of the OpenTelemetry Collector Cloud Run service |
 | opentelemetry_collector_grpc_endpoint | The gRPC endpoint for the OpenTelemetry Collector |
 | opentelemetry_collector_http_endpoint | The HTTP endpoint for the OpenTelemetry Collector |
+| opentelemetry_collector_service_account_email | Email of the service account used by the OpenTelemetry Collector |
 | opentelemetry_collector_traces_topic_name | Name of the Pub/Sub topic for traces |
 | opentelemetry_collector_traces_topic_id | Full ID of the Pub/Sub topic for traces |
+| opentelemetry_collector_traces_subscription_name | Name of the Pub/Sub subscription for traces (if BigQuery integration is configured) |
+| opentelemetry_collector_traces_subscription_id | Full ID of the Pub/Sub subscription for traces (if BigQuery integration is configured) |
 | vpc_connector_id | ID of the VPC connector used by Agent and OpenTelemetry Collector |
+| vpc_connector_name | Name of the VPC connector (if created by this module) |
 
 ## Architecture
 
