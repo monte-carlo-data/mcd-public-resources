@@ -7,7 +7,7 @@ terraform {
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = ">= 5.0, < 7.0"
+      version = ">= 6.0, < 7.0"
     }
   }
 }
@@ -50,7 +50,7 @@ resource "google_vpc_access_connector" "shared_connector" {
 # which creates an implicit dependency on google_vpc_access_connector.shared_connector
 module "agent" {
   source  = "monte-carlo-data/mcd-agent/google"
-  version = "1.1.0"
+  version = "1.2.0"
 
   project_id   = var.project_id
   location     = var.region
